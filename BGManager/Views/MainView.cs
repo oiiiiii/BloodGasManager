@@ -988,13 +988,17 @@ public class MainView : UserControl
     {
         try
         {
+            // 患者信息以审核时填充的数据为最终信息(与服务端 Query 的 COALESCE 语义一致):
+            // 已审核标本用快照病案号;未审核标本(含快照为空的已审核标本)用主字段病案号。
+            // 注意:原始编号 OriginalPatientId 可能是仪器发送的床位号(如 "8"),
+            // 用它查历史会命中不到该患者(老过滤逻辑下甚至会串到其他患者),必须用匹配后的真实病案号。
             string? matchId = null;
             if (current.Status == SpecimenStatus.Audited && !string.IsNullOrEmpty(current.SnapshotPatientId))
                 matchId = current.SnapshotPatientId;
-            else if (!string.IsNullOrEmpty(current.OriginalPatientId))
-                matchId = current.OriginalPatientId;
             else if (!string.IsNullOrEmpty(current.PatientId))
                 matchId = current.PatientId;
+            else if (!string.IsNullOrEmpty(current.OriginalPatientId))
+                matchId = current.OriginalPatientId;
 
             if (string.IsNullOrEmpty(matchId))
                 return new List<Specimen>();
