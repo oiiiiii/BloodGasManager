@@ -33,6 +33,7 @@ public class QueryView : UserControl
     private Button btnInvertSelection;
     private Button btnPreview;
     private Button btnPrint;
+    private Button btnExportPdf;
     private Label lblSelectionCount;
 
     private int _printIndex;
@@ -300,7 +301,12 @@ public class QueryView : UserControl
         btnPrint.Click += BtnPrint_Click;
         bottomPanel.Controls.Add(btnPrint);
 
-        lblSelectionCount = new Label { Text = "已选 0 条", AutoSize = true, Left = 400, Top = 17, ForeColor = Color.FromArgb(71, 85, 105) };
+        // 导出 PDF:直接弹保存对话框,静默通过 PDF 打印机生成,不出现系统打印保存框
+        btnExportPdf = new Button { Text = "导出PDF", Width = 75, Height = 30, Left = 378, Top = 10 };
+        btnExportPdf.Click += BtnExportPdf_Click;
+        bottomPanel.Controls.Add(btnExportPdf);
+
+        lblSelectionCount = new Label { Text = "已选 0 条", AutoSize = true, Left = 480, Top = 17, ForeColor = Color.FromArgb(71, 85, 105) };
         bottomPanel.Controls.Add(lblSelectionCount);
     }
 
@@ -610,6 +616,100 @@ public class QueryView : UserControl
 
         if (dialog.ShowDialog() == DialogResult.OK)
             doc.Print();
+    }
+
+    /// <summary>
+    /// 导出 PDF:调起保存对话框(默认桌面、文件名为 姓名_血气分析.pdf),
+    /// 通过 Microsoft Print to PDF 静默生成,不弹出系统的打印保存框。
+    /// </summary>
+    private void BtnExportPdf_Click(object? sender, EventArgs e)
+    {
+        var specimens = GetCheckedSpecimens();
+        if (specimens.Count == 0)
+        {
+            MessageBox.Show("请先选择要导出的标本", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        _printSpecimens = specimens.OrderBy(s => s.SpecimenNo, StringComparer.Ordinal).ToList();
+        _printIndex = 0;
+
+        // 文件名:取选中标本中的第一个姓名;多份不同姓名时追加"等"。
+        // 与打印一致:已审核用快照姓名,未审核用主姓名。
+        string firstName = GetSpecimenDisplayName(_printSpecimens[0]);
+        var names = _printSpecimens
+            .Select(GetSpecimenDisplayName)
+            .Where(n => !string.IsNullOrEmpty(n))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (string.IsNullOrEmpty(firstName))
+            firstName = names.Count > 0 ? names[0] : "";
+        string fileName = string.IsNullOrEmpty(firstName)
+            ? $"标本导出_血气分析.pdf"
+            : names.Count > 1
+                ? $"{firstName}等_血气分析.pdf"
+                : $"{firstName}_血气分析.pdf";
+
+        // 清洗文件名中的非法字符
+        foreach (char c in Path.GetInvalidFileNameChars())
+            fileName = fileName.Replace(c.ToString(), "");
+
+        string desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "导出 PDF",
+            Filter = "PDF 文件 (*.pdf)|*.pdf",
+            DefaultExt = "pdf",
+            AddExtension = true,
+            InitialDirectory = desktop,
+            FileName = fileName,
+            OverwritePrompt = true
+        };
+
+        if (dialog.ShowDialog() != DialogResult.OK)
+            return;
+
+        string targetPath = dialog.FileName;
+        if (!targetPath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            targetPath += ".pdf";
+
+        try
+        {
+            var doc = new PrintDocument();
+            doc.PrintPage += PrintDocument_PrintPage;
+            SetupA4Portrait(doc.DefaultPageSettings);
+
+            // 静默生成:直接写到目标路径,不弹出系统打印保存对话框
+            doc.PrinterSettings.PrintToFile = true;
+            doc.PrinterSettings.PrintFileName = targetPath;
+
+            // 优先用系统自带的 Microsoft Print to PDF,没有则回退到支持打印到文件的默认打印机
+            var pdfPrinter = PrinterSettings.InstalledPrinters
+                .Cast<string>()
+                .FirstOrDefault(p => p.IndexOf("PDF", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (!string.IsNullOrEmpty(pdfPrinter))
+                doc.PrinterSettings.PrinterName = pdfPrinter;
+
+            doc.Print();
+
+            ShowMessage($"已导出 PDF：\n{targetPath}");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"导出 PDF 失败：{ex.Message}", "导出 PDF", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private static string GetSpecimenDisplayName(Specimen s)
+    {
+        bool isAudited = s.Status == SpecimenStatus.Audited;
+        return isAudited ? (s.SnapshotPatientName ?? "") : (s.PatientName ?? "");
+    }
+
+    private void ShowMessage(string message)
+    {
+        MessageBox.Show(message, "导出 PDF", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private static void SetupA4Portrait(PageSettings pageSettings)
