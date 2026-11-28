@@ -1113,7 +1113,16 @@ public class MainView : UserControl
                 var testName = row.Cells["TestName"].Value?.ToString() ?? "";
                 var value = row.Cells["Value"].Value?.ToString() ?? "";
                 var unit = row.Cells["Unit"].Value?.ToString() ?? "";
-                items.Add($"{testName}：{value}{unit}");
+
+                // 异常箭头(↑/↓)在表格里作为当前值的一部分显示在值与单位之间,
+                // 复制时拆出来放到单位之后,如 "7.35 ↑mmol/L" -> "7.35mmol/L ↑"
+                string arrow = "";
+                if (value.EndsWith("↑") || value.EndsWith("↓"))
+                {
+                    arrow = value[value.Length - 1].ToString();
+                    value = value.Substring(0, value.Length - 1).TrimEnd();
+                }
+                items.Add($"{testName}：{value}{unit}{(arrow.Length > 0 ? " " + arrow : "")}");
             }
         }
 
