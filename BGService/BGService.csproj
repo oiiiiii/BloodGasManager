@@ -28,4 +28,14 @@
     </None>
   </ItemGroup>
 
+  <!-- 
+    排除项目源码目录下运行时产生的报文归档(BGService\Archive\<年月>\*.json/*.hl7),
+    它们由服务运行时写入(BGService.Archive.MessageArchiver),不属于发行内容;
+    Archive\MessageArchiver.cs 是源码,仍参与编译。
+  -->
+  <ItemGroup>
+    <Content Remove="Archive\**" />
+    <None Remove="Archive\**" />
+  </ItemGroup>
+
 </Project>
