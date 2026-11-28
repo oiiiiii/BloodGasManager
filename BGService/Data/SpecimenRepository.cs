@@ -75,23 +75,24 @@ public class SpecimenRepository : ISpecimenRepository
         }
         if (patientId.HasValue())
         {
-            where.Add("(TRIM(patient_id) = @patientId OR TRIM(snapshot_patient_id) = @patientId)");
+            // 患者信息以审核时填充的数据为最终信息:已审核标本用快照字段(为空则回退接收时字段),未审核标本用主字段。
+            where.Add("(COALESCE(NULLIF(TRIM(snapshot_patient_id), ''), TRIM(patient_id)) = @patientId)");
             parameters.Add(("@patientId", patientId.Trim()));
         }
         if (patientName.HasValue())
         {
-            where.Add("(TRIM(patient_name) = @patientName OR TRIM(snapshot_patient_name) = @patientName)");
+            where.Add("(COALESCE(NULLIF(TRIM(snapshot_patient_name), ''), TRIM(patient_name)) = @patientName)");
             parameters.Add(("@patientName", patientName.Trim()));
         }
         if (bedNo.HasValue())
         {
-            where.Add("(TRIM(bed_no) = @bedNo OR TRIM(snapshot_bed_no) = @bedNo)");
+            where.Add("(COALESCE(NULLIF(TRIM(snapshot_bed_no), ''), TRIM(bed_no)) = @bedNo)");
             parameters.Add(("@bedNo", bedNo.Trim()));
         }
         if (department.HasValue())
         {
-            where.Add("department = @dept");
-            parameters.Add(("@dept", department));
+            where.Add("(COALESCE(NULLIF(TRIM(snapshot_department), ''), TRIM(department)) = @dept)");
+            parameters.Add(("@dept", department.Trim()));
         }
         if (status.HasValue)
         {

@@ -36,6 +36,7 @@ packages/
 
 # SQLite 数据库及 WAL 副产物
 bloodgas.db
+bloodgas*.db
 *.db-shm
 *.db-wal
 
