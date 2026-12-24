@@ -173,6 +173,8 @@ MaintenanceService（每小时检查）：自动备份（VACUUM INTO → archive
 
 **打印渲染**：[MainView.cs](BGManager/Views/MainView.cs) - `PrintSingleReport` 和 [QueryView.cs](BGManager/Views/QueryView.cs) - `PrintSingleReport`
 
+**导出 PDF**：`QueryView` 的「导出PDF」不再走 `Microsoft Print to PDF` 的"打印到文件"，改为直接写文件：[QueryView.cs](BGManager/Views/QueryView.cs) - `ExportPdfToFile` 用 `PreviewPrintController` 把每页渲染成 Metafile（与打印预览同源），按 300 DPI 光栅化后由 [SimplePdfWriter.cs](BGManager/Services/SimplePdfWriter.cs) 写入 PDF。不依赖任何打印机驱动，避免"打印到文件"在某些驱动上只产出空白页。
+
 **右侧内容来源**：
 - 已审核报告 → `specimen.SnapshotRemark`
 - 未审核报告 → `specimen.Remark`

@@ -1427,7 +1427,7 @@ public class MainView : UserControl
         g.DrawLine(Pens.Black, left, y, left + width, y);
         y += 8;
 
-        var displayConfig = DisplayConfigManager.GetAllItems();
+        var displayConfig = DisplayConfigManager.GetVisibleItems();
         var resultDict = new Dictionary<string, TestResult>();
         foreach (var r in specimen.Results)
             if (!string.IsNullOrEmpty(r.TestName))

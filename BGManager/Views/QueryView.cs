@@ -1,3 +1,5 @@
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Drawing.Printing;
 using BGManager.Services;
 using BGShared.Models;
@@ -301,7 +303,7 @@ public class QueryView : UserControl
         btnPrint.Click += BtnPrint_Click;
         bottomPanel.Controls.Add(btnPrint);
 
-        // 导出 PDF:直接弹保存对话框,静默通过 PDF 打印机生成,不出现系统打印保存框
+        // 导出 PDF:直接弹保存对话框,静默把页面渲染写入 PDF 文件,不出现系统打印保存框
         btnExportPdf = new Button { Text = "导出PDF", Width = 75, Height = 30, Left = 378, Top = 10 };
         btnExportPdf.Click += BtnExportPdf_Click;
         bottomPanel.Controls.Add(btnExportPdf);
@@ -473,7 +475,7 @@ public class QueryView : UserControl
     {
         dgvResults.Rows.Clear();
 
-        var displayConfig = DisplayConfigManager.GetAllItems();
+        var displayConfig = DisplayConfigManager.GetVisibleItems();
         var resultDict = new Dictionary<string, TestResult>();
         foreach (var r in s.Results)
             if (!string.IsNullOrEmpty(r.TestName))
@@ -620,7 +622,7 @@ public class QueryView : UserControl
 
     /// <summary>
     /// 导出 PDF:调起保存对话框(默认桌面、文件名为 姓名_血气分析.pdf),
-    /// 通过 Microsoft Print to PDF 静默生成,不弹出系统的打印保存框。
+    /// 直接把页面渲染写入 PDF 文件,不经过任何虚拟打印机。
     /// </summary>
     private void BtnExportPdf_Click(object? sender, EventArgs e)
     {
@@ -676,29 +678,91 @@ public class QueryView : UserControl
 
         try
         {
-            var doc = new PrintDocument();
-            doc.PrintPage += PrintDocument_PrintPage;
-            SetupA4Portrait(doc.DefaultPageSettings);
-
-            // 静默生成:直接写到目标路径,不弹出系统打印保存对话框
-            doc.PrinterSettings.PrintToFile = true;
-            doc.PrinterSettings.PrintFileName = targetPath;
-
-            // 优先用系统自带的 Microsoft Print to PDF,没有则回退到支持打印到文件的默认打印机
-            var pdfPrinter = PrinterSettings.InstalledPrinters
-                .Cast<string>()
-                .FirstOrDefault(p => p.IndexOf("PDF", StringComparison.OrdinalIgnoreCase) >= 0);
-            if (!string.IsNullOrEmpty(pdfPrinter))
-                doc.PrinterSettings.PrinterName = pdfPrinter;
-
-            doc.Print();
-
-            ShowMessage($"已导出 PDF：\n{targetPath}");
+            int pageCount = ExportPdfToFile(targetPath);
+            var tpl = PrintTemplateManager.CurrentTemplate;
+            string layout = tpl.UseTwoColumnLayout ? "双栏" : "单栏";
+            string paper = $"{tpl.PaperSize}{(tpl.Landscape ? "横向" : "纵向")}";
+            int perPage = Math.Clamp(tpl.ReportsPerPage, 1, 2);
+            ShowMessage($"已导出 PDF（{pageCount} 页 · {paper} · {layout} · 每页 {perPage} 份）：\n{targetPath}");
         }
         catch (Exception ex)
         {
             MessageBox.Show($"导出 PDF 失败：{ex.Message}", "导出 PDF", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    /// <summary>
+    /// 直接生成 PDF：先用 PreviewPrintController 把每页渲染成 Metafile（与打印预览完全一致），
+    /// 再按 300 DPI 光栅化为 JPEG 写入 PDF。
+    /// 全程不经过打印机驱动，因此不会再出现"打印到文件"导致的空白页。
+    /// </summary>
+    private int ExportPdfToFile(string targetPath)
+    {
+        using var doc = new PrintDocument();
+        doc.PrintPage += PrintDocument_PrintPage;
+        SetupA4Portrait(doc.DefaultPageSettings);
+        doc.DocumentName = Path.GetFileNameWithoutExtension(targetPath);
+
+        var controller = new PreviewPrintController();
+        doc.PrintController = controller;
+        doc.Print();   // 只做渲染，不提交给打印机
+
+        var pages = controller.GetPreviewPageInfo();
+        if (pages == null || pages.Length == 0)
+            throw new InvalidOperationException("没有可导出的页面");
+
+        var pdfPages = new List<PdfImagePage>(pages.Length);
+        foreach (var page in pages)
+        {
+            // PhysicalSize 单位是 1/100 英寸，页面方向/纸张由模板决定
+            var physical = page.PhysicalSize;
+            if (physical.Width <= 0 || physical.Height <= 0)
+                physical = new Size(827, 1169);
+
+            using (page.Image)
+            using (var bitmap = RenderPageToBitmap(page.Image, physical))
+            {
+                var jpeg = EncodeJpeg(bitmap);
+                pdfPages.Add(new PdfImagePage(
+                    jpeg,
+                    bitmap.Width,
+                    bitmap.Height,
+                    physical.Width / 100f * 72f,
+                    physical.Height / 100f * 72f));
+            }
+        }
+
+        SimplePdfWriter.Save(targetPath, pdfPages);
+        return pdfPages.Count;
+    }
+
+    /// <summary>把一页 Metafile 按 300 DPI 渲染成位图。</summary>
+    private static Bitmap RenderPageToBitmap(Image pageImage, Size physicalSizeInHundredths)
+    {
+        const float dpi = 300f;
+        int width = Math.Max(1, (int)Math.Round(physicalSizeInHundredths.Width / 100f * dpi));
+        int height = Math.Max(1, (int)Math.Round(physicalSizeInHundredths.Height / 100f * dpi));
+
+        var bitmap = new Bitmap(width, height);
+        bitmap.SetResolution(dpi, dpi);
+        using var g = Graphics.FromImage(bitmap);
+        g.Clear(Color.White);
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.DrawImage(pageImage, new Rectangle(0, 0, width, height));
+        return bitmap;
+    }
+
+    /// <summary>位图编码为 JPEG（质量 85），体积远小于 PNG，300 DPI 下字迹仍清晰。</summary>
+    private static byte[] EncodeJpeg(Bitmap bitmap)
+    {
+        var codec = ImageCodecInfo.GetImageEncoders()
+            .First(c => c.FormatID == ImageFormat.Jpeg.Guid);
+        using var parameters = new EncoderParameters(1);
+        parameters.Param[0] = new EncoderParameter(Encoder.Quality, 85L);
+        using var ms = new MemoryStream();
+        bitmap.Save(ms, codec, parameters);
+        return ms.ToArray();
     }
 
     private static string GetSpecimenDisplayName(Specimen s)
@@ -831,7 +895,7 @@ public class QueryView : UserControl
         g.DrawLine(Pens.Black, left, y, left + width, y);
         y += 8;
 
-        var displayConfig = DisplayConfigManager.GetAllItems();
+        var displayConfig = DisplayConfigManager.GetVisibleItems();
         var resultDict = new Dictionary<string, TestResult>();
         foreach (var r in specimen.Results)
             if (!string.IsNullOrEmpty(r.TestName))
