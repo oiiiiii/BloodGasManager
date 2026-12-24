@@ -129,9 +129,9 @@ public static class DisplayConfigManager
                 new() { TestName = "HCO3-", ChineseName = "血浆碳酸氢盐浓度", SortOrder = 23, IsVisible = true, Unit = "mmol/L", Reference = "21.2--28.3", Low = 21.2, High = 28.3 },
                 new() { TestName = "tCO2(B)", ChineseName = "总二氧化碳（全血）", SortOrder = 24, IsVisible = true, Unit = "mmHg", Reference = "24--32", Low = 24, High = 32 },
                 new() { TestName = "tCO2(P)", ChineseName = "总二氧化碳（血浆）", SortOrder = 25, IsVisible = true, Unit = "mmHg", Reference = "24--32", Low = 24, High = 32 },
-                new() { TestName = "p50(st)", ChineseName = "标准半饱和氧分压", SortOrder = 25, IsVisible = true, Unit = "mmHg", Reference = "24--28", Low = 24, High = 28 },
-                new() { TestName = "p50(act)", ChineseName = "实际半饱和氧分压", SortOrder = 26, IsVisible = true, Unit = "mmHg", Reference = "24--28", Low = 24, High = 28 },
-                new() { TestName = "AaDpO2", ChineseName = "肺泡-动脉氧分压差", SortOrder = 27, IsVisible = true, Unit = "mmHg", Reference = "5--15", Low = 5, High = 15 },
+                new() { TestName = "p50(st)", ChineseName = "标准半饱和氧分压", SortOrder = 26, IsVisible = true, Unit = "mmHg", Reference = "24--28", Low = 24, High = 28 },
+                new() { TestName = "p50(act)", ChineseName = "实际半饱和氧分压", SortOrder = 27, IsVisible = true, Unit = "mmHg", Reference = "24--28", Low = 24, High = 28 },
+                new() { TestName = "AaDpO2", ChineseName = "肺泡-动脉氧分压差", SortOrder = 28, IsVisible = true, Unit = "mmHg", Reference = "5--15", Low = 5, High = 15 },
                 new() { TestName = "a/ApO2", ChineseName = "动脉/肺泡氧分压比", SortOrder = 29, IsVisible = true, Unit = "", Reference = "85--95", Low = 85, High = 95 },
                 new() { TestName = "SBE", ChineseName = "标准碱剩余", SortOrder = 30, IsVisible = true, Unit = "mmol/L", Reference = "-3--3", Low = -3, High = 3 },
                 new() { TestName = "ABE", ChineseName = "实际碱剩余", SortOrder = 33, IsVisible = true, Unit = "mmol/L", Reference = "-3--3", Low = -3, High = 3 },
@@ -139,8 +139,8 @@ public static class DisplayConfigManager
                 new() { TestName = "Anion gap (K+)", ChineseName = "含K阴离子间隙", SortOrder = 35, IsVisible = true, Unit = "mmol/L", Reference = "10--20", Low = 10, High = 20 },
                 new() { TestName = "mOsm", ChineseName = "渗透压", SortOrder = 36, IsVisible = true, Unit = "mOsm/kg", Reference = "280--320", Low = 280, High = 320 },
                 new() { TestName = "tO2", ChineseName = "总氧含量", SortOrder = 37, IsVisible = true, Unit = "%", Reference = "16--22", Low = 16, High = 22 },
-                new() { TestName = "pO2(a)/FIO2", ChineseName = "氧合指数", SortOrder = 37, IsVisible = true, Unit = "", Reference = "400--500", Low = 400, High = 500 },
-                new() { TestName = "pO2(a,T)/FIO2", ChineseName = "氧合指数（体温校正）", SortOrder = 38, IsVisible = true, Unit = "", Reference = "400--500", Low = 400, High = 500 },
+                new() { TestName = "pO2(a)/FIO2", ChineseName = "氧合指数", SortOrder = 39, IsVisible = true, Unit = "", Reference = "400--500", Low = 400, High = 500 },
+                new() { TestName = "pO2(a,T)/FIO2", ChineseName = "氧合指数（体温校正）", SortOrder = 40, IsVisible = true, Unit = "", Reference = "400--500", Low = 400, High = 500 },
             }
         };
         return config;

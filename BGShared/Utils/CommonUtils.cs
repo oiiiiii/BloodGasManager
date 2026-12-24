@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -76,6 +77,12 @@ public static class StringExtensions
 
 public static class ValueParser
 {
+    // 支持 "7.35-7.45"、"36--37"、"-3--3"、"-3~-3" 等范围写法；
+    // 连续连字符视为范围分隔符，避免负下限被误拆为多段。
+    private static readonly Regex RangePattern = new(
+        @"^([+-]?\d+(?:\.\d+)?)\s*(?:[-–]+|~|[Tt][Oo])\s*([+-]?\d+(?:\.\d+)?)$",
+        RegexOptions.Compiled);
+
     public static double? ParseDouble(string s)
     {
         if (string.IsNullOrWhiteSpace(s)) return null;
@@ -98,14 +105,9 @@ public static class ValueParser
     public static (double? Min, double? Max) ParseRange(string s)
     {
         if (string.IsNullOrWhiteSpace(s)) return (null, null);
-        var parts = s.Split('-', '~', '–');
-        if (parts.Length == 2)
-        {
-            var min = ParseDouble(parts[0]);
-            var max = ParseDouble(parts[1]);
-            return (min, max);
-        }
-        return (null, null);
+        var match = RangePattern.Match(s.Trim());
+        if (!match.Success) return (null, null);
+        return (ParseDouble(match.Groups[1].Value), ParseDouble(match.Groups[2].Value));
     }
 }
 
