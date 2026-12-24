@@ -116,6 +116,8 @@ catch (Exception ex)
     }
 }
 
+using var trayReady = new ManualResetEventSlim(false);
+
 var trayThread = new Thread(() =>
 {
     ApplicationConfiguration.Initialize();
@@ -165,6 +167,8 @@ var trayThread = new Thread(() =>
         }
     };
 
+    trayReady.Set();
+
     trayContext.TrayIcon.UpdateStatus("启动中...");
     trayContext.Log($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] BGService 正在启动...");
     trayContext.Log($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] 串口配置: {portName}@{baudRate}");
@@ -206,8 +210,8 @@ var trayThread = new Thread(() =>
 trayThread.SetApartmentState(ApartmentState.STA);
 trayThread.Start();
 
-while (trayContext == null)
-    Thread.Sleep(50);
+if (!trayReady.Wait(TimeSpan.FromSeconds(15)))
+    Program.SafeLog("托盘初始化超时，API 服务继续以无托盘模式运行");
 
 var app = builder.Build();
 Program._serviceProvider = app.Services;
@@ -231,9 +235,9 @@ app.MapGet("/api/health", () => new { status = "ok", time = DateTime.Now })
 
 var processor3 = app.Services.GetRequiredService<BGProcessor>();
 processor3.Start();
-trayContext.Log($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] 串口服务已启动");
-trayContext.Log($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] API服务运行在 http://0.0.0.0:{apiPort}");
-trayContext.TrayIcon.UpdateStatus($"运行中 - 端口 {apiPort}");
+trayContext?.Log($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] 串口服务已启动");
+trayContext?.Log($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] API服务运行在 http://0.0.0.0:{apiPort}");
+trayContext?.TrayIcon.UpdateStatus($"运行中 - 端口 {apiPort}");
 
 await app.RunAsync();
 
