@@ -79,4 +79,33 @@ public class AbgInterpreterTests
         };
         Assert.Contains("非动脉血标本", AbgInterpreter.Interpret(v, "静脉"));
     }
+
+    [Fact]
+    public void NormalPhWithOppositeComponents_ListsBothDisorders()
+    {
+        var v = new Dictionary<string, double>
+        {
+            ["pH"] = 7.40, ["pCO2"] = 55, ["HCO3-"] = 20
+        };
+
+        var text = AbgInterpreter.Interpret(v, "动脉");
+
+        Assert.Contains("混合型酸碱失衡", text);
+        Assert.Contains("代谢性酸中毒", text);
+        Assert.Contains("呼吸性酸中毒", text);
+        Assert.Contains("数据内在一致性可疑", text);
+        Assert.DoesNotContain("未见明显异常", text);
+    }
+
+    [Fact]
+    public void IonizedCalciumPhCorrection_FollowsPHDirection()
+    {
+        var alkalosis = new Dictionary<string, double> { ["pH"] = 7.50, ["pCO2"] = 30, ["HCO3-"] = 28.3, ["Ca++"] = 1.10 };
+        var acidosis = new Dictionary<string, double> { ["pH"] = 7.30, ["pCO2"] = 50, ["HCO3-"] = 23.8, ["Ca++"] = 1.35 };
+
+        // pH 升高 0.1 -> iCa 约降 0.045，校正回 7.40 应加 0.045
+        Assert.Contains("pH 校正至 7.40 约 1.15", AbgInterpreter.Interpret(alkalosis, "动脉"));
+        // pH 降低 0.1 -> iCa 约升 0.045，校正回 7.40 应减 0.045
+        Assert.Contains("pH 校正至 7.40 约 1.30", AbgInterpreter.Interpret(acidosis, "动脉"));
+    }
 }

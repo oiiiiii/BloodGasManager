@@ -88,9 +88,30 @@ public static class AbgInterpreter
 
         // ---- Step 3/4 原发紊乱与代偿 ----
         // 原发方向：酸血症看 HCO3 低还是 pCO2 高；碱血症反之；pH 正常但两者同向异常为混合型
-        string compensationNote = acidemia || alkalemia ? "失代偿" : "完全代偿";
+        string compensationNote = acidemia || alkalemia
+            ? "失代偿"
+            : (pco2Low && hco3Low) || (pco2High && hco3High)
+                ? "完全代偿或混合型失衡"
+                : "完全代偿";
+        bool normalPh = !acidemia && !alkalemia;
+        bool mixedAcidosis = normalPh && pco2High && hco3Low;
+        bool mixedAlkalosis = normalPh && pco2Low && hco3High;
 
-        if ((acidemia && hco3Low) || (!acidemia && !alkalemia && hco3Low && !pco2High))
+        if (mixedAcidosis || mixedAlkalosis)
+        {
+            lines.Add((1, "混合型酸碱失衡（pH 正常，代谢与呼吸分量方向相反，与一致性校验结果不符，按方向列出）"));
+            if (mixedAcidosis)
+            {
+                lines.Add((1, $"代谢性酸中毒（HCO3- {hco3:F1}，原发）"));
+                lines.Add((1, $"呼吸性酸中毒（pCO2 {pco2:F1}，原发）"));
+            }
+            else
+            {
+                lines.Add((1, $"代谢性碱中毒（HCO3- {hco3:F1}，原发）"));
+                lines.Add((1, $"呼吸性碱中毒（pCO2 {pco2:F1}，原发）"));
+            }
+        }
+        else if ((acidemia && hco3Low) || (normalPh && hco3Low && !pco2High))
         {
             // 原发代谢性酸中毒，Winter 公式
             double expLow = 1.5 * hco3 + 8 - 2, expHigh = 1.5 * hco3 + 8 + 2;
@@ -102,7 +123,7 @@ public static class AbgInterpreter
             else
                 lines.Add((90, $"呼吸代偿符合预期（pCO2 {pco2:F1}，预期 {expLow:F1}-{expHigh:F1}）"));
         }
-        else if ((acidemia && pco2High) || (!acidemia && !alkalemia && pco2High && !hco3Low))
+        else if ((acidemia && pco2High) || (normalPh && pco2High && !hco3Low))
         {
             // 原发呼吸性酸中毒
             double acuteExp = 24 + (pco2 - 40) * 0.1;
@@ -115,7 +136,7 @@ public static class AbgInterpreter
             else
                 lines.Add((90, $"代谢代偿在预期范围（HCO3- {hco3:F1}，预期 {acuteExp:F1}-{chronicExp:F1}）"));
         }
-        else if ((alkalemia && hco3High) || (!acidemia && !alkalemia && hco3High && !pco2Low))
+        else if ((alkalemia && hco3High) || (normalPh && hco3High && !pco2Low))
         {
             // 原发代谢性碱中毒
             double expLow = 0.7 * (hco3 - 24) + 40 - 5, expHigh = 0.7 * (hco3 - 24) + 40 + 5;
@@ -125,7 +146,7 @@ public static class AbgInterpreter
             else if (pco2 < expLow)
                 lines.Add((2, $"合并呼吸性碱中毒（实际 pCO2 {pco2:F1} 低于预期 {expLow:F1}-{expHigh:F1}）"));
         }
-        else if ((alkalemia && pco2Low) || (!acidemia && !alkalemia && pco2Low && !hco3High))
+        else if ((alkalemia && pco2Low) || (normalPh && pco2Low && !hco3High))
         {
             // 原发呼吸性碱中毒
             double acuteExp = 24 - (40 - pco2) * 0.2;
@@ -217,14 +238,15 @@ public static class AbgInterpreter
         }
         if (TryGet(v, "Ca++", out double ca))
         {
-            string phNote = "";
-            if (Math.Abs(ph - 7.40) > 0.05)
-            {
-                double corrected = ca + 0.045 * (7.40 - ph) / 0.1;
-                phNote = $"，pH 校正值约 {corrected:F2}";
-            }
+            // pH 每升高 0.1，离子钙约下降 0.045 mmol/L；据此校正到 pH 7.40
+            double? correctedCa = Math.Abs(ph - 7.40) > 0.05
+                ? ca + 0.045 * (ph - 7.40) / 0.1
+                : null;
+            string phNote = correctedCa.HasValue ? $"，pH 校正至 7.40 约 {correctedCa.Value:F2}" : "";
             if (ca < CaLow) lines.Add((33, $"低钙血症（Ca++ {ca:F2}{phNote}）"));
             else if (ca > CaHigh) lines.Add((33, $"高钙血症（Ca++ {ca:F2}{phNote}）"));
+            else if (correctedCa.HasValue && (correctedCa.Value < CaLow || correctedCa.Value > CaHigh))
+                lines.Add((33, $"pH 校正后离子钙异常（校正值 {correctedCa.Value:F2}）"));
         }
         if (TryGet(v, "mOsm", out double mosm))
         {
