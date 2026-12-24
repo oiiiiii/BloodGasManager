@@ -22,6 +22,20 @@ public class SpecimenRepository : ISpecimenRepository
         return spec;
     }
 
+    public Specimen? GetById(long id)
+    {
+        using var conn = DbConnectionFactory.CreateConnection();
+        var result = SqlHelpers.Query(conn,
+            "SELECT * FROM specimens WHERE id = @id LIMIT 1;",
+            MapSpecimen,
+            ("@id", id));
+
+        if (result.Count == 0) return null;
+        var spec = result[0];
+        spec.Results = GetResultsForSpecimen(conn, spec.SpecimenId);
+        return spec;
+    }
+
     public List<Specimen> GetLatest(int count = 50, SpecimenStatus? status = null)
     {
         using var conn = DbConnectionFactory.CreateConnection();
@@ -60,12 +74,12 @@ public class SpecimenRepository : ISpecimenRepository
 
         if (fromDate.HasValue)
         {
-            where.Add("test_time >= @fromDate");
+            where.Add("COALESCE(test_time, receive_time) >= @fromDate");
             parameters.Add(("@fromDate", fromDate.Value));
         }
         if (toDate.HasValue)
         {
-            where.Add("test_time <= @toDate");
+            where.Add("COALESCE(test_time, receive_time) <= @toDate");
             parameters.Add(("@toDate", toDate.Value));
         }
         if (specimenNo.HasValue())
@@ -379,7 +393,7 @@ public class SpecimenRepository : ISpecimenRepository
         using var conn = DbConnectionFactory.CreateConnection();
         var today = DateTime.Today;
         return (int)SqlHelpers.ExecuteScalar<long>(conn,
-            "SELECT COUNT(*) FROM specimens WHERE test_time >= @today;",
+            "SELECT COUNT(*) FROM specimens WHERE COALESCE(test_time, receive_time) >= @today;",
             ("@today", today));
     }
 
@@ -392,12 +406,20 @@ public class SpecimenRepository : ISpecimenRepository
                 specimen_id, patient_id, patient_name, specimen_no,
                 sample_type, source, bed_no, department, gender,
                 original_patient_id,
-                test_time, receive_time, status, raw_message_path
+                test_time, receive_time, status, raw_message_path,
+                remark, audit_time, audit_user,
+                snapshot_patient_name, snapshot_bed_no, snapshot_patient_id,
+                snapshot_name_abbreviation, snapshot_department, snapshot_gender,
+                snapshot_sample_type, snapshot_remark
             ) VALUES (
                 @specimenId, @patientId, @patientName, @specimenNo,
                 @sampleType, @source, @bedNo, @department, @gender,
                 @originalPatientId,
-                @testTime, @receiveTime, @status, @rawPath
+                @testTime, @receiveTime, @status, @rawPath,
+                @remark, @auditTime, @auditUser,
+                @snapshotPatientName, @snapshotBedNo, @snapshotPatientId,
+                @snapshotNameAbbr, @snapshotDept, @snapshotGender,
+                @snapshotSampleType, @snapshotRemark
             );";
 
         cmd.Parameters.AddWithValue("@specimenId", s.SpecimenId);
@@ -414,6 +436,17 @@ public class SpecimenRepository : ISpecimenRepository
         cmd.Parameters.AddWithValue("@receiveTime", s.ReceiveTime);
         cmd.Parameters.AddWithValue("@status", (int)s.Status);
         cmd.Parameters.AddWithValue("@rawPath", s.RawMessagePath);
+        cmd.Parameters.AddWithValue("@remark", s.Remark ?? string.Empty);
+        cmd.Parameters.AddWithValue("@auditTime", (object?)s.AuditTime ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@auditUser", s.AuditUser ?? string.Empty);
+        cmd.Parameters.AddWithValue("@snapshotPatientName", s.SnapshotPatientName ?? string.Empty);
+        cmd.Parameters.AddWithValue("@snapshotBedNo", s.SnapshotBedNo ?? string.Empty);
+        cmd.Parameters.AddWithValue("@snapshotPatientId", s.SnapshotPatientId ?? string.Empty);
+        cmd.Parameters.AddWithValue("@snapshotNameAbbr", s.SnapshotNameAbbreviation ?? string.Empty);
+        cmd.Parameters.AddWithValue("@snapshotDept", s.SnapshotDepartment ?? string.Empty);
+        cmd.Parameters.AddWithValue("@snapshotGender", s.SnapshotGender ?? string.Empty);
+        cmd.Parameters.AddWithValue("@snapshotSampleType", s.SnapshotSampleType ?? string.Empty);
+        cmd.Parameters.AddWithValue("@snapshotRemark", s.SnapshotRemark ?? string.Empty);
 
         cmd.ExecuteNonQuery();
         using var idCmd = conn.CreateCommand();

@@ -64,8 +64,7 @@ public static class SpecimenEndpoints
     /// <returns>标本详情或404</returns>
     private static Results<Ok<Specimen>, NotFound> GetSpecimenById(long id, ISpecimenRepository repo)
     {
-        var (items, _) = repo.Query(page: 1, pageSize: 1);
-        var specimen = items.FirstOrDefault(s => s.Id == id);
+        var specimen = repo.GetById(id);
         if (specimen == null) return TypedResults.NotFound();
         return TypedResults.Ok(specimen);
     }

@@ -91,6 +91,60 @@ public class SpecimenRepositoryQueryTests : IDisposable
         Assert.Contains("9941", hits);
     }
 
+    [Fact]
+    public void GetById_ReturnsMatchingSpecimen()
+    {
+        var repo = new SpecimenRepository();
+        long idA = InsertSpecimen("9951", "P001", "甲", "1");
+        long idB = InsertSpecimen("9952", "P002", "乙", "2");
+
+        var a = repo.GetById(idA);
+        var b = repo.GetById(idB);
+        var missing = repo.GetById(idA + idB + 99999);
+
+        Assert.NotNull(a);
+        Assert.Equal("9951", a.SpecimenId);
+        Assert.NotNull(b);
+        Assert.Equal("9952", b.SpecimenId);
+        Assert.Null(missing);
+    }
+
+    [Fact]
+    public void BackupImport_PreservesSnapshotRemark()
+    {
+        string backupPath = Path.Combine(Path.GetTempPath(), $"bgbackup_{Guid.NewGuid():N}.db");
+        try
+        {
+            DbConnectionFactory.Initialize(backupPath);
+            var backupRepo = new SpecimenRepository();
+            var spec = new Specimen
+            {
+                SpecimenId = "9961", SpecimenNo = "9961",
+                PatientId = "P001", PatientName = "甲", BedNo = "1",
+                SampleType = "动脉", ReceiveTime = DateTime.Now, TestTime = DateTime.Now,
+                Status = SpecimenStatus.Pending
+            };
+            long id = backupRepo.Insert(spec);
+            backupRepo.AuditWithSnapshot(id, "甲", "1", "P001", "", "ICU", "男", "动脉", "审核备注", "tester");
+
+            // 目标库恢复为当前测试库，避免把备份库本身当成导入目标
+            DbConnectionFactory.Initialize(_dbPath);
+            var (imported, skipped) = new BackupService().ImportDatabase(backupPath);
+
+            Assert.Equal(1, imported);
+            Assert.Equal(0, skipped);
+            var restored = new SpecimenRepository().GetBySpecimenId("9961");
+            Assert.NotNull(restored);
+            Assert.Equal("审核备注", restored.SnapshotRemark);
+            Assert.Equal("ICU", restored.SnapshotDepartment);
+        }
+        finally
+        {
+            try { File.Delete(backupPath); } catch { /* 池化连接可能短暂占用 */ }
+            DbConnectionFactory.Initialize(_dbPath);
+        }
+    }
+
     private long InsertSpecimen(string specimenNo, string patientId, string patientName, string bedNo)
     {
         var repo = new SpecimenRepository();

@@ -15,6 +15,13 @@ public interface ISpecimenRepository
     Specimen? GetBySpecimenId(string specimenId);
 
     /// <summary>
+    /// 根据主键获取标本
+    /// </summary>
+    /// <param name="id">标本主键</param>
+    /// <returns>标本实体或null</returns>
+    Specimen? GetById(long id);
+
+    /// <summary>
     /// 获取最新标本列表
     /// </summary>
     /// <param name="count">获取数量，默认50</param>

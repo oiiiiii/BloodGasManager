@@ -71,8 +71,9 @@ public class BackupService
                     skipped++;
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Program.SafeLog($"导入备份标本 {specimenId} 失败: {ex.Message}");
                 skipped++;
             }
         }
@@ -141,6 +142,9 @@ public class BackupService
                     break;
                 case "snapshot_sample_type":
                     spec.SnapshotSampleType = reader.GetString(i);
+                    break;
+                case "snapshot_remark":
+                    spec.SnapshotRemark = reader.GetString(i);
                     break;
             }
         }

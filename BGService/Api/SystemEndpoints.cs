@@ -89,14 +89,23 @@ public static class AdminEndpoints
         return group;
     }
 
-    private static Ok<object> Restart()
+    private static IResult Restart(BGProcessor processor)
     {
-        return TypedResults.Ok<object>(new { success = true, message = "重启指令已发送" });
+        try
+        {
+            processor.RestartSerialPort();
+            return TypedResults.Ok<object>(new { success = true, message = "串口已重启", isRunning = processor.IsRunning });
+        }
+        catch (Exception ex)
+        {
+            return TypedResults.Problem($"重启串口失败: {ex.Message}", statusCode: 500);
+        }
     }
 
-    private static Ok<object> Reparse()
+    private static Ok<object> Reparse(BGProcessor processor)
     {
-        return TypedResults.Ok<object>(new { success = true, message = "重解析指令已发送" });
+        var (scanned, imported, skipped) = processor.ReparseArchivedMessages();
+        return TypedResults.Ok<object>(new { success = true, scanned, imported, skipped });
     }
 
     private static IResult InjectMessage([FromBody] InjectRequest req, BGProcessor processor)

@@ -15,6 +15,7 @@ public class BGProcessor
     private readonly IServiceStatusRepository _statusRepo;
     private readonly IPatientRepository _patientRepo;
     private readonly MessageArchiver _archiver;
+    private readonly string _archivePath;
 
     public event Action<string>? OnLog;
     public event Action<Specimen>? OnNewSpecimen;
@@ -40,6 +41,7 @@ public class BGProcessor
             _statusRepo.Update(s => s.IsRunning = running);
         };
 
+        _archivePath = archivePath;
         _archiver = new MessageArchiver(archivePath, true, true);
     }
 
@@ -81,7 +83,50 @@ public class BGProcessor
         return ProcessMessageInternal(message, rawBytes);
     }
 
-    private Specimen? ProcessMessageInternal(string message, byte[] rawBytes)
+    /// <summary>重启串口连接</summary>
+    public void RestartSerialPort()
+    {
+        Log("正在重启串口...");
+        _serialPort.Stop();
+        _serialPort.Start();
+        Log($"串口重启完成 (IsOpen={_serialPort.IsOpen})");
+    }
+
+    /// <summary>重新解析归档目录中的原始报文，仅补录库中尚不存在的标本</summary>
+    public (int Scanned, int Imported, int Skipped) ReparseArchivedMessages()
+    {
+        if (!Directory.Exists(_archivePath))
+        {
+            Log($"归档目录不存在: {_archivePath}");
+            return (0, 0, 0);
+        }
+
+        int scanned = 0, imported = 0, skipped = 0;
+        foreach (var file in Directory.GetFiles(_archivePath, "*.hl7", SearchOption.AllDirectories)
+                     .OrderBy(p => p, StringComparer.Ordinal))
+        {
+            scanned++;
+            try
+            {
+                byte[] rawBytes = File.ReadAllBytes(file);
+                string message = EncodingHelper.GBK.GetString(rawBytes);
+                if (ProcessMessageInternal(message, rawBytes, saveArchive: false) != null)
+                    imported++;
+                else
+                    skipped++;
+            }
+            catch (Exception ex)
+            {
+                skipped++;
+                LogError($"重解析归档报文失败: {Path.GetFileName(file)}", ex);
+            }
+        }
+
+        Log($"归档报文重解析完成: 扫描 {scanned} 份，新入库 {imported} 份，跳过 {skipped} 份");
+        return (scanned, imported, skipped);
+    }
+
+    private Specimen? ProcessMessageInternal(string message, byte[] rawBytes, bool saveArchive = true)
     {
         try
         {
@@ -99,7 +144,7 @@ public class BGProcessor
                 return null;
             }
 
-            string archivePath = _archiver.SaveMessage(parsed, message, rawBytes);
+            string archivePath = saveArchive ? _archiver.SaveMessage(parsed, message, rawBytes) : "";
 
             var specimen = MapToSpecimen(parsed, archivePath);
             // 自动匹配患者管理中的患者数据
