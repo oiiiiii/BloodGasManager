@@ -19,15 +19,37 @@ public class ApiClient
     private const int MaxRetryCount = 2;
     private const int RetryDelayMilliseconds = 500;
 
+    private string _baseUrl = "";
+    private string _apiKey = "";
+
     /// <summary>
     /// 服务端基础URL
     /// </summary>
-    public string BaseUrl { get; set; }
+    public string BaseUrl
+    {
+        get => _baseUrl;
+        set => _baseUrl = (value ?? "").TrimEnd('/');
+    }
 
     /// <summary>
-    /// API密钥
+    /// API密钥（改动后立即同步到请求头）
     /// </summary>
-    public string ApiKey { get; set; }
+    public string ApiKey
+    {
+        get => _apiKey;
+        set
+        {
+            _apiKey = value ?? "";
+            _http.DefaultRequestHeaders.Remove("X-API-Key");
+            if (!string.IsNullOrEmpty(_apiKey))
+            {
+                _http.DefaultRequestHeaders.Add("X-API-Key", _apiKey);
+            }
+        }
+    }
+
+    /// <summary>最近一次请求失败原因，成功时为 null</summary>
+    public Exception? LastError { get; private set; }
 
     /// <summary>
     /// 使用配置文件初始化API客户端
@@ -35,18 +57,12 @@ public class ApiClient
     public ApiClient()
     {
         var config = AppConfig.Load();
-        BaseUrl = config.ServerUrl;
-        ApiKey = config.ApiKey;
-        
         _http = new HttpClient
         {
             Timeout = TimeSpan.FromSeconds(10)
         };
-        
-        if (!string.IsNullOrEmpty(ApiKey))
-        {
-            _http.DefaultRequestHeaders.Add("X-API-Key", ApiKey);
-        }
+        BaseUrl = config.ServerUrl;
+        ApiKey = config.ApiKey;
     }
 
     /// <summary>
@@ -76,7 +92,9 @@ public class ApiClient
         {
             try
             {
-                return await operation();
+                var result = await operation();
+                LastError = null;
+                return result;
             }
             catch (HttpRequestException ex) when (IsRetryableException(ex))
             {
@@ -102,6 +120,7 @@ public class ApiClient
             }
         }
 
+        LastError = lastException;
         LogError(methodName, lastException!);
         return default;
     }
@@ -121,7 +140,9 @@ public class ApiClient
         {
             try
             {
-                return await operation();
+                var result = await operation();
+                LastError = null;
+                return result;
             }
             catch (HttpRequestException ex) when (IsRetryableException(ex))
             {
@@ -147,6 +168,7 @@ public class ApiClient
             }
         }
 
+        LastError = lastException;
         LogError(methodName, lastException!);
         return false;
     }
@@ -173,7 +195,7 @@ public class ApiClient
     {
         try
         {
-            var resp = await _http.GetAsync($"{BaseUrl}/api{ApiPaths.Health}");
+            var resp = await _http.GetAsync(Url(ApiPaths.Health));
             return resp.IsSuccessStatusCode;
         }
         catch (HttpRequestException ex)
@@ -291,7 +313,9 @@ public class ApiClient
         {
             return await _http.GetFromJsonAsync<PagedResult<Specimen>>(Url($"{ApiPaths.Specimens}?{query}"), _jsonOptions);
         }, "QuerySpecimensAsync");
-        return result ?? new PagedResult<Specimen>(new List<Specimen>(), 0, page, pageSize);
+        if (result == null)
+            throw new InvalidOperationException($"查询服务端失败：{LastError?.Message ?? "无响应"}");
+        return result;
     }
 
     /// <summary>
