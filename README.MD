@@ -374,22 +374,19 @@ BGService 启动后以托盘图标运行，监听串口并提供 REST API（默�
 dotnet run --project BGManager
 ```
 
-### 打包发布（不含运行时，需目标机安装对应 .NET 运行时）
+### 打包发布（不含运行时，需目标机安装 .NET 10 桌面运行时）
 
 ```bash
-# Win10 版管理端（net10.0-windows，不含运行时）
+# 管理端（net10.0-windows，不含运行时）
 dotnet publish BGManager/BGManager.csproj -c Release -r win-x64 --no-self-contained -o out/BGManager-Win10
 
-# Win7 版管理端（net6.0-windows，不含运行时，需 Win7 SP1 + .NET 6 桌面运行时）
-dotnet publish BGManagerWin7/BGManagerWin7.csproj -c Release -r win-x64 --no-self-contained -o out/BGManager-Win7
-
-# 后台服务（Win10，不含运行时）
+# 后台服务（不含运行时）
 dotnet publish BGService/BGService.csproj -c Release -r win-x64 --no-self-contained -o out/BGService
 ```
 
-分发对应目录的 zip 即可：`BGManager-Win10-withoutRuntime.zip`（Win10 客户端）、`BGManager-Win7-withoutRuntime.zip`（Win7 客户端）。
+分发对应目录的 zip 即可：`BGManager-Win10-withoutRuntime.zip`（客户端）、`BGService-withoutRuntime.zip`（后台服务）。
 
-> 注意：`publish/` 目录为本地打包输出，不入库（gitignore 已排除）；重新打包前建议先删除旧的 `publish/` 内容，避免残留旧目标框架（如 net9.0）的文件。
+> 注意：`publish/` 目录为本地打包输出，不入库（gitignore 已排除）；重新打包前建议先删除旧的 `publish/` 内容，避免残留旧文件。
 
 ---
 
